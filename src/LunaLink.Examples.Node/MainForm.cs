@@ -12,6 +12,7 @@ internal sealed class MainForm : Form
     private readonly Label _connection = UiTheme.Label("DISCONNECTED", 9, true, UiTheme.Muted);
     private readonly Label _temperature = UiTheme.Label("22.0", 30, true);
     private readonly Label _pressure = UiTheme.Label("2.40", 30, true);
+    private readonly Label _setpoint = UiTheme.Label("", 9, false, UiTheme.Muted);
     private readonly Button _connect = UiTheme.Button("Connect", true);
     private readonly Button _disconnect = UiTheme.Button("Disconnect");
     private readonly Button _toggle = UiTheme.Button("Start publishing");
@@ -24,7 +25,7 @@ internal sealed class MainForm : Form
         _client = client;
         _state = state;
         _logBuffer = logs;
-        UiTheme.Configure(this, "LunaLink — Node Example", new Size(940, 680));
+        UiTheme.Configure(this, "LunaLink · Node Example", new Size(940, 680));
 
         _disconnect.Enabled = false;
         _toggle.Enabled = false;
@@ -49,7 +50,7 @@ internal sealed class MainForm : Form
         _toggle.Click += (_, _) => TogglePublishing();
         _timer.Tick += async (_, _) => await PublishAsync();
         logs.MessageAdded += message => OnUi(() => AppendLog(message));
-        UpdateValues(22.0, 2.4);
+        UpdateValues(state.Setpoint, 2.4);
     }
 
     private Control BuildHeader()
@@ -73,12 +74,12 @@ internal sealed class MainForm : Form
         var metrics = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(0, 8, 0, 12) };
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        metrics.Controls.Add(MetricCard("TEMPERATURE", _temperature, "°C", "demo.temperature"), 0, 0);
-        metrics.Controls.Add(MetricCard("PRESSURE", _pressure, "bar", "demo.pressure"), 1, 0);
+        metrics.Controls.Add(MetricCard("TEMPERATURE", _temperature, "°C", _setpoint), 0, 0);
+        metrics.Controls.Add(MetricCard("PRESSURE", _pressure, "bar", UiTheme.Label(DemoTags.PressureName, 9, false, UiTheme.Muted)), 1, 0);
         return metrics;
     }
 
-    private static Control MetricCard(string title, Label value, string unit, string tag)
+    private static Control MetricCard(string title, Label value, string unit, Label footnote)
     {
         var card = UiTheme.Card(new Padding(22));
         card.Dock = DockStyle.Fill;
@@ -91,7 +92,7 @@ internal sealed class MainForm : Form
         unitLabel.Margin = new Padding(8, 17, 0, 0);
         reading.Controls.Add(unitLabel);
         stack.Controls.Add(reading);
-        stack.Controls.Add(UiTheme.Label(tag, 9, false, UiTheme.Muted));
+        stack.Controls.Add(footnote);
         card.Controls.Add(stack);
         return card;
     }
@@ -167,16 +168,20 @@ internal sealed class MainForm : Form
         _timer.Stop();
         try
         {
-            var temperature = 20 + _random.NextDouble() * 8;
+            // The simulated process holds temperature near the setpoint the Master can write.
+            var setpoint = _state.Setpoint;
+            var temperature = setpoint + (_random.NextDouble() - 0.5) * 1.6;
             var pressure = 2 + _random.NextDouble();
             UpdateValues(temperature, pressure);
             var now = DateTimeOffset.UtcNow;
             await _client.SendAsync([
-                (NodeState.TemperatureId, "demo.temperature", temperature, LunaLinkQuality.Good, now, LunaLinkDataType.Float64),
-                (NodeState.PressureId, "demo.pressure", pressure, LunaLinkQuality.Good, now, LunaLinkDataType.Float64)
+                (DemoTags.TemperatureId, DemoTags.TemperatureName, temperature, LunaLinkQuality.Good, now, LunaLinkDataType.Float64),
+                (DemoTags.PressureId, DemoTags.PressureName, pressure, LunaLinkQuality.Good, now, LunaLinkDataType.Float64),
+                (DemoTags.SetpointId, DemoTags.SetpointName, setpoint, LunaLinkQuality.Good, now, LunaLinkDataType.Float64)
             ]);
-            SetStatus(_client.IsConnected ? "CONNECTED" : "QUEUED OFFLINE", _client.IsConnected ? UiTheme.Success : UiTheme.Muted);
-            _logBuffer.Add($"{DateTime.Now:HH:mm:ss} [Information] Telemetry: temperature={temperature:F1}, pressure={pressure:F2}, connected={_client.IsConnected}");
+            // Without a license key LunaLink runs in Freemium mode, where values produced while offline are not queued.
+            SetStatus(_client.IsConnected ? "CONNECTED" : "OFFLINE", _client.IsConnected ? UiTheme.Success : UiTheme.Muted);
+            _logBuffer.Add($"{DateTime.Now:HH:mm:ss} [Information] Telemetry: temperature={temperature:F1}, pressure={pressure:F2}, setpoint={setpoint:F1}, connected={_client.IsConnected}");
         }
         catch (Exception ex)
         {
@@ -209,7 +214,8 @@ internal sealed class MainForm : Form
         var now = DateTimeOffset.UtcNow;
         _temperature.Text = temperature.ToString("F1");
         _pressure.Text = pressure.ToString("F2");
-        _state.Set(new LunaLinkTagSnapshot { TagId = NodeState.TemperatureId, TagName = "demo.temperature", Value = temperature, Quality = LunaLinkQuality.Good, Timestamp = now, DataType = LunaLinkDataType.Float64 });
-        _state.Set(new LunaLinkTagSnapshot { TagId = NodeState.PressureId, TagName = "demo.pressure", Value = pressure, Quality = LunaLinkQuality.Good, Timestamp = now, DataType = LunaLinkDataType.Float64 });
+        _setpoint.Text = $"{DemoTags.TemperatureName}  •  setpoint {_state.Setpoint:F1} °C";
+        _state.Set(new LunaLinkTagSnapshot { TagId = DemoTags.TemperatureId, TagName = DemoTags.TemperatureName, Value = temperature, Quality = LunaLinkQuality.Good, Timestamp = now, DataType = LunaLinkDataType.Float64 });
+        _state.Set(new LunaLinkTagSnapshot { TagId = DemoTags.PressureId, TagName = DemoTags.PressureName, Value = pressure, Quality = LunaLinkQuality.Good, Timestamp = now, DataType = LunaLinkDataType.Float64 });
     }
 }

@@ -5,9 +5,7 @@ internal sealed record TagReading(
 
 internal sealed class MasterEvents
 {
-    public event Action<string>? NodeConnected;
     public event Action<TagReading>? TagReceived;
 
-    public void RaiseNodeConnected(string message) => NodeConnected?.Invoke(message);
     public void RaiseTagReceived(TagReading reading) => TagReceived?.Invoke(reading);
 }
