@@ -32,14 +32,9 @@ Both applications use the same compact LunaSoft-inspired visual system and expos
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    N[WinForms Node\n127.0.0.1] -->|Hello + authentication| M[WinForms Master\nTCP 7788]
-    N -->|Typed tag deltas| M
-    M -->|Application ACK| N
-    M -.->|Snapshot / write request| N
-    N -.->|Snapshot / write result| M
-```
+<img src="docs/assets/lunalink-protocol-flow.svg" width="100%" alt="LunaLink session flow: Hello handshake, sequenced TagDelta batches with acknowledgements, durable outbox while the link is down, ordered replay after reconnect, and Master snapshot and write commands" />
+
+The examples run steps 1, 2 and 5 on one machine. Steps 3–4 (durable outbox and ordered replay) require a licensed Node; see [Freemium behavior](#freemium-behavior).
 
 The Node publishes two simulated `Float64` tags:
 
