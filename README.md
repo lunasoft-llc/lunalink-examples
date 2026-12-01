@@ -1,5 +1,3 @@
-![LunaLink Examples — reliable node-to-master communication](docs/assets/lunalink-examples-hero.png)
-
 # LunaLink Examples
 
 [![Build](https://github.com/lunasoft-llc/lunalink-examples/actions/workflows/build.yml/badge.svg)](https://github.com/lunasoft-llc/lunalink-examples/actions/workflows/build.yml)
@@ -17,31 +15,36 @@ The repository contains only example application code. LunaLink is installed as 
 - Connect and disconnect an edge Node.
 - Publish typed telemetry batches.
 - Receive live tag values on the Master.
-- Implement snapshots and remote-write callbacks.
+- Send a remote write from the Master and read back its result (`Succeeded`, `Failed`, `Expired` or `Unknown`).
+- Validate and reject writes on the Node.
+- Track which nodes are connected, including disconnects and reconnects.
 - Observe connection, acknowledgement, retry, and application events.
-- Configure authentication and prepare the transport for TLS/mTLS.
+- Configure authentication, receive limits for constrained nodes, and prepare the transport for TLS/mTLS.
 
 ## Included applications
 
 | Application | Role | Demonstrates |
 |---|---|---|
-| `LunaLink.Examples.Master` | Master | TCP listener, node registration, live tag table, status and structured logs |
-| `LunaLink.Examples.Node` | Node | Master connection, simulated temperature/pressure telemetry, snapshots, remote-write callback and structured logs |
+| `LunaLink.Examples.Master` | Master | TCP listener, live node status from `LunaLinkNodeTracker`, live tag table, remote setpoint write with result, structured logs |
+| `LunaLink.Examples.Node` | Node | Master connection, simulated process that follows a writable setpoint, snapshots, validated remote-write callback, structured logs |
 
-Both applications use the same compact LunaSoft-inspired visual system and expose explicit lifecycle controls.
+Both applications use the same compact visual system and expose explicit lifecycle controls.
 
 ## Architecture
 
-<img src="docs/assets/lunalink-protocol-flow.svg" width="100%" alt="LunaLink session flow: Hello handshake, sequenced TagDelta batches with acknowledgements, durable outbox while the link is down, ordered replay after reconnect, and Master snapshot and write commands" />
+<img src="docs/assets/lunalink-protocol-flow.svg" width="100%" alt="LunaLink session flow: Hello handshake, sequenced TagDelta batches with acknowledgements, durable outbox while the link is down, ordered replay after reconnect, and Master write commands answered with a result" />
 
 The examples run steps 1, 2 and 5 on one machine. Steps 3–4 (durable outbox and ordered replay) require a licensed Node; see [Freemium behavior](#freemium-behavior).
 
-The Node publishes two simulated `Float64` tags:
+The Node publishes three simulated `Float64` tags. The IDs are defined once in `src/Shared/DemoTags.cs` and used by both applications.
 
-| Tag | Unit | Stable demo ID |
-|---|---|---|
-| `demo.temperature` | °C | `a82dfaa9-b4aa-46ad-9b41-91a92f976001` |
-| `demo.pressure` | bar | `a82dfaa9-b4aa-46ad-9b41-91a92f976002` |
+| Tag | Unit | Writable | Stable demo ID |
+|---|---|---|---|
+| `demo.temperature` | °C | No | `a82dfaa9-b4aa-46ad-9b41-91a92f976001` |
+| `demo.pressure` | bar | No | `a82dfaa9-b4aa-46ad-9b41-91a92f976002` |
+| `demo.setpoint` | °C | Yes, 0–100 | `a82dfaa9-b4aa-46ad-9b41-91a92f976003` |
+
+The simulated temperature stays within ±0.8 °C of the setpoint, so a write from the Master is visible on both screens within a second.
 
 ## Requirements
 
@@ -88,12 +91,20 @@ Click **Connect**, wait for `CONNECTED`, then click **Start publishing**.
 
 The Master should show:
 
-- the connected Node identity;
-- `demo.temperature` and `demo.pressure` in the live-tag table;
+- `NODE CONNECTED` and the Node's name, ID and address;
+- `demo.temperature`, `demo.pressure` and `demo.setpoint` in the live-tag table;
 - continuously updated values and timestamps;
 - connection and acknowledgement activity in the log panel.
 
-Use **Stop publishing**, **Disconnect**, and **Stop listening** for a clean shutdown. Closing either window also stops its LunaLink background service.
+### 4. Write a setpoint
+
+In the Master's **Remote write** panel, choose a value and click **Write setpoint**. The result appears next to the button, for example `Succeeded • 30.0 °C • command 3f2a9c1e`. Within a second the Node's temperature follows the new setpoint, and the Master's table shows both new values.
+
+Writes outside 0–100 °C are rejected by the Node and reported as `Failed`. LunaLink gives each write a command ID; the Node executes each ID once, so a retried command is never applied twice.
+
+### 5. Disconnect
+
+Click **Disconnect** on the Node. The Master returns to `LISTENING • 7788` within a second. Use **Stop publishing**, **Disconnect**, and **Stop listening** for a clean shutdown. Closing either window also stops its LunaLink background service.
 
 ## Configuration
 
@@ -105,7 +116,8 @@ Configuration lives in each application's `appsettings.json` and binds to `LunaL
 {
   "LunaLink": {
     "Port": 7788,
-    "AuthToken": "change-me-local-only"
+    "AuthToken": "change-me-local-only",
+    "HandshakeTimeoutSeconds": 10
   }
 }
 ```
@@ -119,7 +131,9 @@ Configuration lives in each application's `appsettings.json` and binds to `LunaL
     "Port": 7788,
     "NodeId": "winforms-demo-node",
     "NodeName": "WinForms Demo Node",
-    "AuthToken": "change-me-local-only"
+    "AuthToken": "change-me-local-only",
+    "AcceptCompressedFrames": true,
+    "MaxReceivePayloadBytes": 65536
   }
 }
 ```
@@ -128,11 +142,16 @@ Configuration lives in each application's `appsettings.json` and binds to `LunaL
 |---|---|---|
 | `MasterHost` | Node | Master hostname or IP address |
 | `Port` | Both | LunaLink TCP port; default is `7788` |
-| `NodeId` | Node | Stable unique identity; do not reuse it for multiple active nodes |
+| `NodeId` | Node | Stable unique identity. If two nodes use the same ID, the newer connection replaces the older one |
 | `NodeName` | Node | Human-readable name shown by the Master |
 | `AuthToken` | Both | Shared authentication secret; values must match |
+| `HandshakeTimeoutSeconds` | Master | A connection that does not authenticate within this time is closed |
+| `AcceptCompressedFrames` | Node | `false` asks the Master never to send compressed frames |
+| `MaxReceivePayloadBytes` | Node | Largest frame payload the Node accepts (minimum 512). The Master splits larger snapshots and broadcasts |
 | `LicenseKey` | Node | Optional LunaLink license key |
 | `UseTls` | Both | Enables TLS transport |
+
+`AcceptCompressedFrames` and `MaxReceivePayloadBytes` are how small devices with little memory join a LunaLink network. The demo Node sets a 64 KiB limit so you can see the negotiation in the Master log: `Node 'winforms-demo-node' negotiated compression=True, max payload=65536 bytes`.
 
 To connect from another machine, replace `127.0.0.1` with the Master's reachable address and allow inbound TCP `7788` in the Master's firewall.
 
@@ -179,7 +198,7 @@ Without a license key, LunaLink runs in Freemium mode:
 - live connected delivery is available;
 - persistent offline outbox is not available.
 
-The example disables publishing after an explicit disconnect. A licensed production Node can use LunaLink's durable outbox and ordered replay for temporary network outages.
+The example disables publishing after an explicit disconnect. If the link drops while publishing, the Node shows `OFFLINE` and, without a license, values produced in that time are not delivered. A licensed production Node can use LunaLink's durable outbox and ordered replay for temporary network outages.
 
 ## Code guide
 
@@ -187,20 +206,21 @@ The example disables publishing after an explicit disconnect. A licensed product
 
 - `Program.cs` configures dependency injection and application lifetime.
 - `MasterServerController.cs` owns repeatable listener start/stop behavior.
-- `MasterCallback.cs` receives node registration and tag values.
+- `MasterCallback.cs` receives node registration, tag values and sequence-gap notifications.
 - `MasterEvents.cs` safely bridges protocol callbacks into the UI.
-- `MainForm.cs` renders status, live values, controls, and logs.
+- `MainForm.cs` renders status, live values, controls, and logs. It reads connected nodes from `LunaLinkNodeTracker` once per second and sends the setpoint with `SendWriteCommandWithResultAsync`.
 
 ### Node
 
 - `Program.cs` configures the LunaLink client dependencies.
 - `NodeClientController.cs` owns connect/disconnect and publishing access.
-- `NodeCallback.cs` supplies snapshots and handles remote-write requests.
-- `NodeState.cs` stores the two current demo values.
-- `MainForm.cs` generates and publishes one telemetry batch per second.
+- `NodeCallback.cs` supplies snapshots and validates remote writes: only `demo.setpoint` within 0–100 °C is accepted.
+- `NodeState.cs` stores the current demo values, including the setpoint.
+- `MainForm.cs` simulates the process and publishes one telemetry batch per second.
 
-### Shared UI
+### Shared
 
+- `src/Shared/DemoTags.cs` defines the tag IDs, names and setpoint range used by both applications.
 - `src/Shared/UiTheme.cs` keeps both applications visually consistent.
 - `UiLogProvider.cs` sends standard `Microsoft.Extensions.Logging` events to the activity console.
 
@@ -208,7 +228,7 @@ The example disables publishing after an explicit disconnect. A licensed product
 
 To add a tag:
 
-1. Give it a stable `Guid` in `NodeState`.
+1. Give it a stable `Guid` in `DemoTags`.
 2. Store its current `LunaLinkTagSnapshot`.
 3. Add it to the batch passed to `SendAsync`.
 4. Keep its declared `LunaLinkDataType` consistent with its value.
@@ -239,7 +259,16 @@ Confirm that `AuthToken` is identical in both `appsettings.json` files. Restart 
 
 ### `Outbox is not initialized`
 
-Restore and build the current repository version. LunaLink `1.0.50` initializes the outbox automatically during Node startup.
+Restore and build the current repository version. Current LunaLink versions initialize the outbox automatically during Node startup.
+
+### The write result is `Failed` or `Unknown`
+
+- `Failed`: the Node rejected the value (outside 0–100 °C) or the tag is not writable. The Node's log states the reason.
+- `Unknown`: the Node did not answer within five seconds, usually because it disconnected. LunaLink does not retry automatically. Check the Node before writing again.
+
+### The Master still shows the Node after it disconnected
+
+Use LunaLink 1.1.3 or later. Earlier versions did not close the connection when a client was stopped, so the Master only noticed when the Node process exited.
 
 ### Port `7788` is already in use
 
@@ -262,7 +291,7 @@ The GitHub Actions workflow performs the same restore and Release build on Windo
 
 - The committed token is for loopback development only.
 - Never commit production tokens, license keys, certificate passwords, private certificates, or unsanitized logs.
-- Keep safety interlocks and emergency protection in the PLC or dedicated hardware—not in a desktop example.
+- Keep safety interlocks and emergency protection in the PLC or dedicated hardware, not in a desktop example.
 - Validate and audit every remote write in a production integration.
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
