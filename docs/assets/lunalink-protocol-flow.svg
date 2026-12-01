@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="LunaLink session flow: the Node authenticates with Hello, publishes sequenced TagDelta batches that the Master acknowledges, buffers batches in a durable outbox while the link is down, replays them in order after reconnecting, and answers the Master's snapshot and write commands.">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#3b82f6"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="720" rx="18" fill="#0a0f1c"/>
+
+  <g font-family="'Segoe UI', Inter, -apple-system, Helvetica, Arial, sans-serif">
+    <text x="40" y="50" font-size="22" font-weight="600" fill="#f8fafc">One LunaLink session, from handshake to remote write</text>
+
+    <!-- Participants -->
+    <rect x="180" y="76" width="240" height="64" rx="12" fill="#101a2e" stroke="#3b82f6" stroke-opacity="0.7"/>
+    <text x="300" y="104" text-anchor="middle" font-size="20" font-weight="600" fill="#f8fafc">Node</text>
+    <text x="300" y="127" text-anchor="middle" font-size="14" fill="#94a3b8">edge app · LunaLinkClient</text>
+
+    <rect x="780" y="76" width="240" height="64" rx="12" fill="#101a2e" stroke="#3b82f6" stroke-opacity="0.7"/>
+    <text x="900" y="104" text-anchor="middle" font-size="20" font-weight="600" fill="#f8fafc">Master</text>
+    <text x="900" y="127" text-anchor="middle" font-size="14" fill="#94a3b8">LunaLinkServer · TCP 7788</text>
+
+    <line x1="300" y1="140" x2="300" y2="690" stroke="#334155" stroke-width="2" stroke-dasharray="4 6"/>
+    <line x1="900" y1="140" x2="900" y2="690" stroke="#334155" stroke-width="2" stroke-dasharray="4 6"/>
+
+    <!-- Phase separators -->
+    <g stroke="#1b2538">
+      <line x1="40" y1="262" x2="1160" y2="262"/>
+      <line x1="40" y1="368" x2="1160" y2="368"/>
+      <line x1="40" y1="462" x2="1160" y2="462"/>
+      <line x1="40" y1="568" x2="1160" y2="568"/>
+    </g>
+
+    <!-- Phase notes (right column) -->
+    <g font-size="16">
+      <text x="940" y="200" font-weight="700" fill="#3b82f6">1 · Connect</text>
+      <text x="940" y="224" font-size="14" fill="#94a3b8">authenticated session</text>
+      <text x="940" y="308" font-weight="700" fill="#3b82f6">2 · Publish</text>
+      <text x="940" y="332" font-size="14" fill="#94a3b8">every batch acknowledged</text>
+      <text x="940" y="410" font-weight="700" fill="#f87171">3 · Link lost</text>
+      <text x="940" y="434" font-size="14" fill="#94a3b8">kept on disk (licensed)</text>
+      <text x="940" y="508" font-weight="700" fill="#3b82f6">4 · Reconnect</text>
+      <text x="940" y="532" font-size="14" fill="#94a3b8">ordered replay, no gaps</text>
+      <text x="940" y="614" font-weight="700" fill="#3b82f6">5 · Control</text>
+      <text x="940" y="638" font-size="14" fill="#94a3b8">Master reads and writes</text>
+    </g>
+
+    <!-- Messages -->
+    <g font-family="'Cascadia Code', Consolas, 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#e2e8f0" text-anchor="middle">
+      <!-- 1 Connect -->
+      <line x1="300" y1="194" x2="892" y2="194" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="600" y="184">Hello · NodeId · auth token</text>
+      <line x1="900" y1="240" x2="308" y2="240" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="600" y="230">HelloAck · accepted · heartbeat 5 s</text>
+
+      <!-- 2 Publish -->
+      <line x1="300" y1="300" x2="892" y2="300" stroke="#3b82f6" stroke-width="2.5" marker-end="url(#arrB)"/>
+      <text x="600" y="290">TagDelta · seq n · typed values</text>
+      <line x1="900" y1="346" x2="308" y2="346" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="600" y="336">TagDeltaAck · seq n</text>
+
+      <!-- 3 Link lost -->
+      <line x1="300" y1="416" x2="560" y2="416" stroke="#f87171" stroke-width="2" stroke-dasharray="6 5"/>
+      <path d="M572 404 L596 428 M596 404 L572 428" stroke="#f87171" stroke-width="3"/>
+      <text x="584" y="398" fill="#f87171" font-size="14">no connection</text>
+    </g>
+
+    <!-- Outbox -->
+    <rect x="40" y="384" width="190" height="64" rx="10" fill="#101a2e" stroke="#2b3a55"/>
+    <text x="60" y="411" font-size="17" font-weight="600" fill="#f8fafc">Durable outbox</text>
+    <text x="60" y="434" font-family="'Cascadia Code', Consolas, Menlo, monospace" font-size="14" fill="#94a3b8">seq n+1 … n+k</text>
+    <line x1="296" y1="416" x2="238" y2="416" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+    <text x="267" y="406" text-anchor="middle" font-size="13" fill="#94a3b8">store</text>
+    <path d="M135 448 C 135 500, 220 506, 292 506" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+    <text x="150" y="494" font-size="13" fill="#94a3b8">replay</text>
+
+    <g font-family="'Cascadia Code', Consolas, 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#e2e8f0" text-anchor="middle">
+      <!-- 4 Reconnect -->
+      <line x1="300" y1="506" x2="892" y2="506" stroke="#3b82f6" stroke-width="2.5" marker-end="url(#arrB)"/>
+      <text x="600" y="496">TagDelta · seq n+1 … n+k, in order</text>
+      <line x1="900" y1="550" x2="308" y2="550" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="600" y="540">TagDeltaAck per batch</text>
+
+      <!-- 5 Control -->
+      <line x1="900" y1="610" x2="308" y2="610" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="600" y="600">SnapshotReq · TagWriteCmd (expires)</text>
+      <line x1="300" y1="660" x2="892" y2="660" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
+      <text x="600" y="650">SnapshotResp · TagWriteAck</text>
+      <text x="600" y="682" font-size="13" fill="#94a3b8">Succeeded | Failed | Expired</text>
+    </g>
+  </g>
+</svg>
