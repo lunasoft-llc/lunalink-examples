@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="LunaLink session flow: the Node authenticates with Hello, publishes sequenced TagDelta batches that the Master acknowledges, buffers batches in a durable outbox while the link is down, replays them in order after reconnecting, and answers the Master's snapshot and write commands.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="LunaLink session flow: the Node authenticates with Hello, publishes sequenced TagDelta batches that the Master acknowledges, buffers batches in a durable outbox while the link is down, replays them in order after reconnecting, and answers the Master's write commands with a result.">
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0 0L10 5L0 10z" fill="#94a3b8"/>
@@ -43,7 +43,7 @@
       <text x="940" y="508" font-weight="700" fill="#3b82f6">4 · Reconnect</text>
       <text x="940" y="532" font-size="14" fill="#94a3b8">ordered replay, no gaps</text>
       <text x="940" y="614" font-weight="700" fill="#3b82f6">5 · Control</text>
-      <text x="940" y="638" font-size="14" fill="#94a3b8">Master reads and writes</text>
+      <text x="940" y="638" font-size="14" fill="#94a3b8">Master writes, node confirms</text>
     </g>
 
     <!-- Messages -->
@@ -84,10 +84,10 @@
 
       <!-- 5 Control -->
       <line x1="900" y1="610" x2="308" y2="610" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
-      <text x="600" y="600">SnapshotReq · TagWriteCmd (expires)</text>
+      <text x="600" y="600">TagWriteCmd · command ID · expires</text>
       <line x1="300" y1="660" x2="892" y2="660" stroke="#94a3b8" stroke-width="2" marker-end="url(#arr)"/>
-      <text x="600" y="650">SnapshotResp · TagWriteAck</text>
-      <text x="600" y="682" font-size="13" fill="#94a3b8">Succeeded | Failed | Expired</text>
+      <text x="600" y="650">TagWriteAck · status</text>
+      <text x="600" y="682" font-size="13" fill="#94a3b8">Succeeded | Failed | Expired | Unknown</text>
     </g>
   </g>
 </svg>
