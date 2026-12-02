@@ -34,7 +34,7 @@ Both applications use the same compact visual system and expose explicit lifecyc
 
 <img src="docs/assets/lunalink-protocol-flow.svg" width="100%" alt="LunaLink session flow: Hello handshake, sequenced TagDelta batches with acknowledgements, durable outbox while the link is down, ordered replay after reconnect, and Master write commands answered with a result" />
 
-The examples run steps 1, 2 and 5 on one machine. Steps 3–4 (durable outbox and ordered replay) require a licensed Node; see [Freemium behavior](#freemium-behavior).
+The examples run every step on one machine. To see steps 3–4, stop listening on the Master while the Node publishes, then start it again; see [Offline buffering](#offline-buffering).
 
 The Node publishes three simulated `Float64` tags. The IDs are defined once in `src/Shared/DemoTags.cs` and used by both applications.
 
@@ -148,7 +148,6 @@ Configuration lives in each application's `appsettings.json` and binds to `LunaL
 | `HandshakeTimeoutSeconds` | Master | A connection that does not authenticate within this time is closed |
 | `AcceptCompressedFrames` | Node | `false` asks the Master never to send compressed frames |
 | `MaxReceivePayloadBytes` | Node | Largest frame payload the Node accepts (minimum 512). The Master splits larger snapshots and broadcasts |
-| `LicenseKey` | Node | Optional LunaLink license key |
 | `UseTls` | Both | Enables TLS transport |
 
 `AcceptCompressedFrames` and `MaxReceivePayloadBytes` are how small devices with little memory join a LunaLink network. The demo Node sets a 64 KiB limit so you can see the negotiation in the Master log: `Node 'winforms-demo-node' negotiated compression=True, max payload=65536 bytes`.
@@ -190,15 +189,11 @@ Node settings:
 
 Never disable server-certificate validation outside a controlled development environment.
 
-## Freemium behavior
+## Offline buffering
 
-Without a license key, LunaLink runs in Freemium mode:
+If the link drops while the Node publishes, the Node shows `OFFLINE` and keeps publishing. LunaLink writes every batch to its durable SQLite outbox and, after reconnecting, replays the batches in order; the Master applies them once each.
 
-- up to 50 unique tags;
-- live connected delivery is available;
-- persistent offline outbox is not available.
-
-The example disables publishing after an explicit disconnect. If the link drops while publishing, the Node shows `OFFLINE` and, without a license, values produced in that time are not delivered. A licensed production Node can use LunaLink's durable outbox and ordered replay for temporary network outages.
+The example stops publishing after an explicit **Disconnect**, so nothing is buffered in that case.
 
 ## Code guide
 
@@ -255,7 +250,7 @@ Confirm that `AuthToken` is identical in both `appsettings.json` files. Restart 
 
 - Wait until the Node status shows `CONNECTED`.
 - Click **Start publishing**.
-- Check both activity logs for serialization, licensing, or acknowledgement errors.
+- Check both activity logs for serialization or acknowledgement errors.
 
 ### `Outbox is not initialized`
 
@@ -290,7 +285,7 @@ The GitHub Actions workflow performs the same restore and Release build on Windo
 ## Security
 
 - The committed token is for loopback development only.
-- Never commit production tokens, license keys, certificate passwords, private certificates, or unsanitized logs.
+- Never commit production tokens, certificate passwords, private certificates, or unsanitized logs.
 - Keep safety interlocks and emergency protection in the PLC or dedicated hardware, not in a desktop example.
 - Validate and audit every remote write in a production integration.
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
@@ -306,9 +301,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Reproduci
 ## Support
 
 - LunaLink package: [NuGet.org](https://www.nuget.org/packages/LunaLink/)
-- Product and licensing: [lunasoft.az](https://lunasoft.az)
+- LunaLink source and protocol specification: [lunasoft-llc/lunalink](https://github.com/lunasoft-llc/lunalink)
 - Example issues: [GitHub Issues](https://github.com/lunasoft-llc/lunalink-examples/issues)
 
 ## License
 
-The source code in this examples repository is available under the [MIT License](LICENSE). The LunaLink NuGet package is distributed separately under its own proprietary license.
+The source code in this examples repository is available under the [MIT License](LICENSE). LunaLink itself is MIT licensed as well since version 1.2.0.
