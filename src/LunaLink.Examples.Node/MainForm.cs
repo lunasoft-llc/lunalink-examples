@@ -179,7 +179,7 @@ internal sealed class MainForm : Form
                 (DemoTags.PressureId, DemoTags.PressureName, pressure, LunaLinkQuality.Good, now, LunaLinkDataType.Float64),
                 (DemoTags.SetpointId, DemoTags.SetpointName, setpoint, LunaLinkQuality.Good, now, LunaLinkDataType.Float64)
             ]);
-            // Without a license key LunaLink runs in Freemium mode, where values produced while offline are not queued.
+            // While offline, LunaLink keeps these values in its durable outbox and replays them in order after reconnecting.
             SetStatus(_client.IsConnected ? "CONNECTED" : "OFFLINE", _client.IsConnected ? UiTheme.Success : UiTheme.Muted);
             _logBuffer.Add($"{DateTime.Now:HH:mm:ss} [Information] Telemetry: temperature={temperature:F1}, pressure={pressure:F2}, setpoint={setpoint:F1}, connected={_client.IsConnected}");
         }
