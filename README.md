@@ -20,6 +20,9 @@ The repository contains only example application code. LunaLink is installed as 
 - Track which nodes are connected, including disconnects and reconnects.
 - Observe connection, acknowledgement, retry, and application events.
 - Configure authentication, receive limits for constrained nodes, and prepare the transport for TLS/mTLS.
+- Process each batch as a whole with `ProcessBatchAsync` (LunaLink 2.0).
+- Browse a node's tags with their units, ranges and descriptions, without configuring them on the Master (LunaLink 2.0).
+- Watch LunaLink metrics in a ready-made Grafana dashboard.
 
 ## Included applications
 
@@ -94,7 +97,9 @@ The Master should show:
 - `NODE CONNECTED` and the Node's name, ID and address;
 - `demo.temperature`, `demo.pressure` and `demo.setpoint` in the live-tag table;
 - continuously updated values and timestamps;
-- connection and acknowledgement activity in the log panel.
+- connection and acknowledgement activity in the log panel, with one line per batch and its sequence number.
+
+Click **Browse tags**. The Master asks the Node for its tag list, and the **Unit** and **Description** columns fill in (for example `°C` and `Temperature setpoint, written by the Master (range 0 to 100, writable)`). The Master has no tag configuration of its own: the Node describes its tags in `NodeCallback.GetInventoryAsync`.
 
 ### 4. Write a setpoint
 
@@ -118,9 +123,14 @@ Configuration lives in each application's `appsettings.json` and binds to `LunaL
     "Port": 7788,
     "AuthToken": "change-me-local-only",
     "HandshakeTimeoutSeconds": 10
+  },
+  "Metrics": {
+    "OtlpEndpoint": "http://localhost:9090/api/v1/otlp/v1/metrics"
   }
 }
 ```
+
+`Metrics:OtlpEndpoint` is where both applications push their LunaLink metrics; see [Metrics and Grafana dashboard](#metrics-and-grafana-dashboard). Set it to an empty string to turn the export off.
 
 ### Node
 
@@ -195,27 +205,47 @@ If the link drops while the Node publishes, the Node shows `OFFLINE` and keeps p
 
 The example stops publishing after an explicit **Disconnect**, so nothing is buffered in that case.
 
+## Metrics and Grafana dashboard
+
+LunaLink publishes metrics on the `LunaLink` meter. Both applications export them with OpenTelemetry over OTLP, and `monitoring/` starts Prometheus and Grafana with a provisioned dashboard. It needs Docker.
+
+```powershell
+cd monitoring
+docker compose up -d
+```
+
+Start the Master and the Node, then open <http://localhost:3000>. The **LunaLink** dashboard opens as the home page and shows:
+
+- **Master**: connected nodes, values, batches and events per second, sequence gaps, duplicates and resyncs, disconnects by reason, rejected `Hello` attempts by reason, write results by status, and values dropped for slow subscribers.
+- **Node**: connection state, outbox depth and age of the oldest unacknowledged batch, history backlog, reconnects, and acknowledgement latency (p50, p95, p99).
+
+To see recovery on the dashboard, stop listening on the Master for a minute while the Node publishes: the outbox depth rises, then drains after **Start listening**.
+
+Prometheus receives the metrics on its OTLP endpoint (`--web.enable-otlp-receiver`), so no scrape configuration is needed. Both containers listen on `127.0.0.1` only and Grafana allows anonymous read-only access, which is meant for a local demo. Stop them with `docker compose down`.
+
+In your own application, add the meter to any OpenTelemetry pipeline with `AddMeter(LunaLinkTelemetry.Name)`; the dashboard in `monitoring/grafana/dashboards/lunalink.json` works with any Prometheus that holds those metrics.
+
 ## Code guide
 
 ### Master
 
 - `Program.cs` configures dependency injection and application lifetime.
 - `MasterServerController.cs` owns repeatable listener start/stop behavior.
-- `MasterCallback.cs` receives node registration, tag values and sequence-gap notifications.
+- `MasterCallback.cs` receives node registration, whole batches through `ProcessBatchAsync`, and sequence-gap notifications. LunaLink acknowledges a batch only after `ProcessBatchAsync` returns.
 - `MasterEvents.cs` safely bridges protocol callbacks into the UI.
-- `MainForm.cs` renders status, live values, controls, and logs. It reads connected nodes from `LunaLinkNodeTracker` once per second and sends the setpoint with `SendWriteCommandWithResultAsync`.
+- `MainForm.cs` renders status, live values, controls, and logs. It reads connected nodes from `LunaLinkNodeTracker` once per second, sends the setpoint with `SendWriteCommandWithResultAsync`, and reads tag metadata with `BrowseAsync`.
 
 ### Node
 
 - `Program.cs` configures the LunaLink client dependencies.
 - `NodeClientController.cs` owns connect/disconnect and publishing access.
-- `NodeCallback.cs` supplies snapshots and validates remote writes: only `demo.setpoint` within 0–100 °C is accepted.
+- `NodeCallback.cs` supplies snapshots and the tag inventory (`GetInventoryAsync`), and validates remote writes: only `demo.setpoint` within 0–100 °C is accepted.
 - `NodeState.cs` stores the current demo values, including the setpoint.
 - `MainForm.cs` simulates the process and publishes one telemetry batch per second.
 
 ### Shared
 
-- `src/Shared/DemoTags.cs` defines the tag IDs, names and setpoint range used by both applications.
+- `src/Shared/DemoTags.cs` defines the tag IDs, names, setpoint range and tag metadata (unit, description, path, range) used by both applications.
 - `src/Shared/UiTheme.cs` keeps both applications visually consistent.
 - `UiLogProvider.cs` sends standard `Microsoft.Extensions.Logging` events to the activity console.
 
@@ -223,7 +253,7 @@ The example stops publishing after an explicit **Disconnect**, so nothing is buf
 
 To add a tag:
 
-1. Give it a stable `Guid` in `DemoTags`.
+1. Give it a stable `Guid` in `DemoTags` and an entry in `DemoTags.Inventory`.
 2. Store its current `LunaLinkTagSnapshot`.
 3. Add it to the batch passed to `SendAsync`.
 4. Keep its declared `LunaLinkDataType` consistent with its value.

@@ -13,6 +13,7 @@ internal sealed class MainForm : Form
     private readonly Label _tagCount = UiTheme.Label("0", 20, true);
     private readonly Button _start = UiTheme.Button("Start listening", true);
     private readonly Button _stop = UiTheme.Button("Stop listening");
+    private readonly Button _browse = UiTheme.Button("Browse tags");
     private readonly NumericUpDown _setpoint = new() {
         Minimum = (decimal)DemoTags.SetpointMin, Maximum = (decimal)DemoTags.SetpointMax,
         Value = (decimal)DemoTags.DefaultSetpoint, DecimalPlaces = 1, Increment = 0.5m, Width = 84,
@@ -24,6 +25,7 @@ internal sealed class MainForm : Form
     private readonly DataGridView _grid = new();
     private readonly RichTextBox _logs = UiTheme.LogBox();
     private readonly Dictionary<Guid, int> _rows = [];
+    private readonly Dictionary<Guid, LunaLinkTagInventory> _metadata = [];
     private bool _listening;
     private bool _writing;
     private NodeState? _connectedNode;
@@ -34,6 +36,7 @@ internal sealed class MainForm : Form
         _logBuffer = logs;
         UiTheme.Configure(this, "LunaLink · Master Example", new Size(1080, 760));
         _stop.Enabled = false;
+        _browse.Enabled = false;
         SetWriteEnabled(false);
         ConfigureGrid();
 
@@ -56,6 +59,7 @@ internal sealed class MainForm : Form
         _start.Click += async (_, _) => await ChangeListeningAsync(server, true, logs);
         _stop.Click += async (_, _) => await ChangeListeningAsync(server, false, logs);
         _write.Click += async (_, _) => await WriteSetpointAsync();
+        _browse.Click += async (_, _) => await BrowseAsync();
         _poll.Tick += (_, _) => RefreshNodeStatus();
         _poll.Start();
         events.TagReceived += reading => OnUi(() => ShowReading(reading));
@@ -86,6 +90,7 @@ internal sealed class MainForm : Form
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false };
         buttons.Controls.Add(_start);
         buttons.Controls.Add(_stop);
+        buttons.Controls.Add(_browse);
         card.Controls.Add(buttons);
         var details = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false };
         _node.Margin = new Padding(0, 10, 20, 0);
@@ -184,11 +189,15 @@ internal sealed class MainForm : Form
         _grid.RowTemplate.Height = 38;
         _grid.Columns.Add("Name", "TAG");
         _grid.Columns.Add("Value", "VALUE");
+        _grid.Columns.Add("Unit", "UNIT");
         _grid.Columns.Add("Quality", "QUALITY");
         _grid.Columns.Add("DataType", "TYPE");
         _grid.Columns.Add("Timestamp", "TIMESTAMP (UTC)");
+        _grid.Columns.Add("Description", "DESCRIPTION");
         _grid.Columns[0].FillWeight = 130;
-        _grid.Columns[4].FillWeight = 145;
+        _grid.Columns[2].FillWeight = 50;
+        _grid.Columns[5].FillWeight = 120;
+        _grid.Columns[6].FillWeight = 220;
     }
 
     private async Task ChangeListeningAsync(MasterServerController server, bool start, UiLogBuffer logs)
@@ -230,6 +239,53 @@ internal sealed class MainForm : Form
         else SetStatus("NODE CONNECTED", UiTheme.Success);
 
         SetWriteEnabled(_connectedNode is not null && !_writing);
+        _browse.Enabled = _connectedNode is not null;
+    }
+
+    /// <summary>
+    /// Reads the tag list of the connected node with its units, ranges and descriptions (protocol 2.0, capability
+    /// <c>browse-v1</c>). The Master needs no tag configuration of its own: the node describes its tags.
+    /// </summary>
+    private async Task BrowseAsync()
+    {
+        if (_connectedNode is not { } node) return;
+        _browse.Enabled = false;
+        try
+        {
+            var tags = await _tracker.BrowseAsync(node.NodeId);
+            foreach (var tag in tags)
+            {
+                if (!Guid.TryParse(tag.Id, out var id)) continue;
+                _metadata[id] = tag;
+                if (!_rows.TryGetValue(id, out var row))
+                {
+                    row = _grid.Rows.Add();
+                    _rows[id] = row;
+                    _grid.Rows[row].Cells["Name"].Value = tag.Name;
+                    _grid.Rows[row].Cells["DataType"].Value = tag.DataType;
+                }
+                ShowMetadata(row, tag);
+            }
+            _tagCount.Text = _rows.Count.ToString();
+            _logBuffer.Add($"{DateTime.Now:HH:mm:ss} [Information] UI: Browse {node.NodeId} -> {tags.Count} tags");
+        }
+        catch (Exception ex)
+        {
+            _logBuffer.Add($"{DateTime.Now:HH:mm:ss} [Error] UI: Browse failed: {ex.Message}");
+        }
+        finally
+        {
+            RefreshNodeStatus();
+        }
+    }
+
+    private void ShowMetadata(int row, LunaLinkTagInventory tag)
+    {
+        var range = tag.RangeLow is { } low && tag.RangeHigh is { } high
+            ? $" (range {low:G} to {high:G}{(tag.Writable ? ", writable" : "")})"
+            : "";
+        _grid.Rows[row].Cells["Unit"].Value = tag.Unit;
+        _grid.Rows[row].Cells["Description"].Value = tag.Description + range;
     }
 
     // A flat WinForms button keeps its background when disabled, so dim it explicitly.
@@ -294,11 +350,18 @@ internal sealed class MainForm : Form
 
     private void ShowReading(TagReading reading)
     {
-        object[] values = { reading.Name, reading.Value ?? string.Empty, reading.Quality, reading.DataType, reading.Timestamp.UtcDateTime.ToString("HH:mm:ss.fff") };
-        if (_rows.TryGetValue(reading.Id, out var index))
-            for (var i = 0; i < values.Length; i++) _grid.Rows[index].Cells[i].Value = values[i];
-        else
-            _rows[reading.Id] = _grid.Rows.Add(values);
+        if (!_rows.TryGetValue(reading.Id, out var index))
+        {
+            index = _grid.Rows.Add();
+            _rows[reading.Id] = index;
+            if (_metadata.TryGetValue(reading.Id, out var tag)) ShowMetadata(index, tag);
+        }
+        var cells = _grid.Rows[index].Cells;
+        cells["Name"].Value = reading.Name;
+        cells["Value"].Value = reading.Value ?? string.Empty;
+        cells["Quality"].Value = reading.Quality;
+        cells["DataType"].Value = reading.DataType;
+        cells["Timestamp"].Value = reading.Timestamp.UtcDateTime.ToString("HH:mm:ss.fff");
         _tagCount.Text = _rows.Count.ToString();
     }
 

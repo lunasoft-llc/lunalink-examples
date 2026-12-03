@@ -1,0 +1,10 @@
+# Metrics arrive over OTLP (--web.enable-otlp-receiver), so no scrape job is needed.
+global:
+  evaluation_interval: 15s
+otlp:
+  promote_resource_attributes:
+    - service.name
+    - service.instance.id
+storage:
+  tsdb:
+    out_of_order_time_window: 30m

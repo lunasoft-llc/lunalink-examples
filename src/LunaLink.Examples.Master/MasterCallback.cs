@@ -15,12 +15,17 @@ internal sealed class MasterCallback(MasterEvents events, ILogger<MasterCallback
         return Task.CompletedTask;
     }
 
-    public Task ProcessDataPointAsync(Guid tagId, string? tagName, object? value,
-        LunaLinkQuality quality, DateTimeOffset timestamp, LunaLinkDataType dataType)
+    /// <summary>
+    /// Receives every value of one batch at once, with the NodeId and the batch NodeSequence. LunaLink acknowledges the
+    /// batch only after this method returns, so a database write here is covered by the delivery guarantee: if it
+    /// throws, the node sends the batch again.
+    /// </summary>
+    public Task ProcessBatchAsync(string nodeId, long nodeSequence, IReadOnlyList<LunaLinkDataPoint> points, CancellationToken ct)
     {
-        events.RaiseTagReceived(new TagReading(
-            tagId, tagName ?? tagId.ToString(), value, quality.ToString(), timestamp, dataType.ToString()));
-        logger.LogInformation("Tag {TagName} = {Value} ({Quality})", tagName ?? tagId.ToString(), value, quality);
+        foreach (var p in points)
+            events.RaiseTagReceived(new TagReading(
+                p.TagId, p.TagName ?? p.TagId.ToString(), p.Value, p.Quality.ToString(), p.Timestamp, p.DataType.ToString()));
+        logger.LogInformation("Batch {Sequence} from {NodeId}: {Count} values", nodeSequence, nodeId, points.Count);
         return Task.CompletedTask;
     }
 
