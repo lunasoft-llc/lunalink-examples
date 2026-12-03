@@ -2,6 +2,9 @@ using LunaLink;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 
 namespace LunaLink.Examples.Node;
 
@@ -23,6 +26,21 @@ internal static class Program
         builder.Services.AddSingleton<LunaLinkOutbox>();
         builder.Services.AddSingleton<NodeClientController>();
         builder.Services.AddSingleton<MainForm>();
+
+        // LunaLink metrics (meter "LunaLink") pushed over OTLP, by default to the Prometheus started by monitoring/,
+        // which also provisions a Grafana dashboard. Empty "Metrics:OtlpEndpoint" turns the export off.
+        var otlpEndpoint = builder.Configuration["Metrics:OtlpEndpoint"];
+        if (!string.IsNullOrEmpty(otlpEndpoint))
+            builder.Services.AddOpenTelemetry()
+                .ConfigureResource(resource => resource.AddService("lunalink-example-node"))
+                .WithMetrics(metrics => metrics
+                    .AddMeter(LunaLinkTelemetry.Name)
+                    .AddOtlpExporter((exporter, reader) =>
+                    {
+                        exporter.Endpoint = new Uri(otlpEndpoint);
+                        exporter.Protocol = OtlpExportProtocol.HttpProtobuf;
+                        reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 5000;
+                    }));
 
         using var host = builder.Build();
         host.Start();

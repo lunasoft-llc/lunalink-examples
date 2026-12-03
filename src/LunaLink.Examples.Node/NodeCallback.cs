@@ -40,4 +40,8 @@ internal sealed class NodeCallback(NodeState state, ILogger<NodeCallback> logger
     }
 
     public Task<int> GetConnectedDeviceCountAsync(CancellationToken ct) => Task.FromResult(1);
+
+    /// <summary>Tag list with units, ranges and descriptions. LunaLink also uses it to answer a browse from the Master.</summary>
+    public Task<LunaLinkInventory> GetInventoryAsync(CancellationToken ct) =>
+        Task.FromResult(new LunaLinkInventory([], DemoTags.Inventory()));
 }
