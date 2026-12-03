@@ -7,7 +7,7 @@
 [![Downloads](https://img.shields.io/nuget/dt/LunaLink?logo=nuget&label=downloads)](https://www.nuget.org/packages/LunaLink/)
 [![Metrics](https://img.shields.io/badge/metrics-OpenTelemetry%20%2B%20Grafana-F46800?logo=grafana&logoColor=white)](#metrics-and-grafana-dashboard)
 
-Other nodes: [![PyPI](https://img.shields.io/pypi/v/lunalink?logo=pypi&logoColor=white&label=python)](https://pypi.org/project/lunalink/) [![Go Reference](https://pkg.go.dev/badge/github.com/lunasoft-llc/lunalink-go.svg)](https://pkg.go.dev/github.com/lunasoft-llc/lunalink-go) [![ESP32](https://components.espressif.com/components/siqurd/lunalink/badge.svg)](https://components.espressif.com/components/siqurd/lunalink)
+Other nodes: [![PyPI](https://img.shields.io/pypi/v/lunalink?logo=pypi&logoColor=white&label=python)](https://pypi.org/project/lunalink/) [![Go Reference](https://pkg.go.dev/badge/github.com/lunasoft-llc/lunalink-go.svg)](https://pkg.go.dev/github.com/lunasoft-llc/lunalink-go) [![ESP32](https://components.espressif.com/components/lunasoft/lunalink/badge.svg)](https://components.espressif.com/components/lunasoft/lunalink)
 
 Official, runnable Windows Forms examples for integrating the [LunaLink](https://www.nuget.org/packages/LunaLink/) node-to-master protocol into a .NET application.
 
